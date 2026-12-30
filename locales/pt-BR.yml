@@ -1069,6 +1069,7 @@ settings:
   theme_github_dark: "Meia-noite"
   theme_soft_graphite: "Grafite suave"
   theme_warm_ivory: "Marfim quente"
+  theme_cozy_neon: "Cozy Neon"
   theme_system: "Sistema"
   theme_apply_immediately: "As alterações de tema são aplicadas imediatamente."
   window_effects: "Efeitos de fundo"

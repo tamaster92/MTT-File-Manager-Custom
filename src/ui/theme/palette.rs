@@ -126,6 +126,22 @@ pub fn for_mode(mode: ThemeMode) -> Option<Palette> {
             selection: Color32::from_rgb(0xDB, 0xCC, 0xBA),
             selection_text: Color32::from_rgb(0x2B, 0x26, 0x20),
         }),
+        ThemeMode::CozyNeon => Some(Palette {
+            background: Color32::from_rgb(0x17, 0x10, 0x28),
+            surface: Color32::from_rgb(0x1D, 0x14, 0x30),
+            tab_strip: Color32::from_rgb(0x10, 0x0B, 0x1D),
+            panel: Color32::from_rgb(0x25, 0x1A, 0x3E),
+            input: Color32::from_rgb(0x10, 0x0B, 0x1D),
+            raised: Color32::from_rgb(0x2F, 0x21, 0x50),
+            hover: Color32::from_rgb(0x3E, 0x2C, 0x68),
+            active: Color32::from_rgb(0x4A, 0x35, 0x75),
+            border: Color32::from_rgb(0x4A, 0x35, 0x75),
+            text: Color32::from_rgb(0xF6, 0xEF, 0xFF),
+            secondary: Color32::from_rgb(0xCB, 0xBB, 0xE8),
+            accent: Color32::from_rgb(0xFF, 0x6E, 0xC7),
+            selection: Color32::from_rgb(0x4F, 0x2A, 0x66),
+            selection_text: Color32::from_rgb(0xF6, 0xEF, 0xFF),
+        }),
         _ => None,
     }
 }

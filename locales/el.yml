@@ -1069,6 +1069,7 @@ settings:
   theme_github_dark: "Μεσάνυχτα"
   theme_soft_graphite: "Απαλός γραφίτης"
   theme_warm_ivory: "Ζεστό ιβουάρ"
+  theme_cozy_neon: "Cozy Neon"
   theme_system: "Σύστημα"
   theme_apply_immediately: "Οι αλλαγές θέματος εφαρμόζονται αμέσως."
   window_effects: "Εφέ φόντου"

@@ -82,6 +82,7 @@ mod tests {
             ThemeMode::GitHubDark,
             ThemeMode::SoftGraphite,
             ThemeMode::WarmIvory,
+            ThemeMode::CozyNeon,
             ThemeMode::System,
         ] {
             crate::ui::theme::apply_theme_visuals(&ctx, mode);

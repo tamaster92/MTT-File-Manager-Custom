@@ -125,6 +125,7 @@ mod tests {
             ThemeMode::GitHubDark,
             ThemeMode::SoftGraphite,
             ThemeMode::WarmIvory,
+            ThemeMode::CozyNeon,
         ] {
             let ctx = Context::default();
             crate::ui::theme::apply_theme_visuals(&ctx, mode);

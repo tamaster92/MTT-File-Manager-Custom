@@ -162,11 +162,13 @@ unsafe extern "system" fn menu_message_proc(
 }
 
 /// Shows the native Windows shell context menu at the mouse cursor for one or
-/// more items that share a parent folder.
+/// more items that share a parent folder. With `background`, `paths` holds one
+/// folder and the menu is the one for its empty space.
 /// Returns Ok with info about how the menu was dismissed.
 pub fn show_shell_context_menu(
     hwnd: HWND,
     paths: &[PathBuf],
+    background: bool,
     extended: bool,
 ) -> Result<ContextMenuResult> {
     let _com_guard = ComGuard::new()?;
@@ -200,11 +202,13 @@ pub fn show_shell_context_menu(
         GetCursorPos(&mut cursor)?;
         let (screen_x, screen_y) = (cursor.x, cursor.y);
 
+        // Kept alive until the menu closes.
         let mut pidls = Vec::with_capacity(paths.len());
-        let mut children: Vec<*const ITEMIDLIST> = Vec::with_capacity(paths.len());
-        let mut parent_folder: Option<IShellFolder> = None;
-        for path in paths {
-            let wide_path: Vec<u16> = path
+        let context_menu: IContextMenu = if background {
+            let Some(folder_path) = paths.first() else {
+                return Err(E_INVALIDARG.into());
+            };
+            let wide_path: Vec<u16> = folder_path
                 .as_os_str()
                 .encode_wide()
                 .chain(std::iter::once(0))
@@ -212,16 +216,31 @@ pub fn show_shell_context_menu(
             let mut pidl: *mut ITEMIDLIST = std::ptr::null_mut();
             SHParseDisplayName(PCWSTR(wide_path.as_ptr()), None, &mut pidl, 0, None)?;
             pidls.push(PidlGuard(pidl));
+            let folder: IShellFolder = SHBindToObject(None, pidl, None)?;
+            folder.CreateViewObject(hwnd)?
+        } else {
+            let mut children: Vec<*const ITEMIDLIST> = Vec::with_capacity(paths.len());
+            let mut parent_folder: Option<IShellFolder> = None;
+            for path in paths {
+                let wide_path: Vec<u16> = path
+                    .as_os_str()
+                    .encode_wide()
+                    .chain(std::iter::once(0))
+                    .collect();
+                let mut pidl: *mut ITEMIDLIST = std::ptr::null_mut();
+                SHParseDisplayName(PCWSTR(wide_path.as_ptr()), None, &mut pidl, 0, None)?;
+                pidls.push(PidlGuard(pidl));
 
-            let mut child: *mut ITEMIDLIST = std::ptr::null_mut();
-            let folder: IShellFolder = SHBindToParent(pidl, Some(&mut child))?;
-            parent_folder.get_or_insert(folder);
-            children.push(child as *const ITEMIDLIST);
-        }
-        let Some(parent_folder) = parent_folder else {
-            return Err(E_INVALIDARG.into());
+                let mut child: *mut ITEMIDLIST = std::ptr::null_mut();
+                let folder: IShellFolder = SHBindToParent(pidl, Some(&mut child))?;
+                parent_folder.get_or_insert(folder);
+                children.push(child as *const ITEMIDLIST);
+            }
+            let Some(parent_folder) = parent_folder else {
+                return Err(E_INVALIDARG.into());
+            };
+            parent_folder.GetUIObjectOf(hwnd, &children, None)?
         };
-        let context_menu: IContextMenu = parent_folder.GetUIObjectOf(hwnd, &children, None)?;
 
         let hmenu = CreatePopupMenu()?;
         let menu_guard = MenuGuard(hmenu);
@@ -273,6 +292,20 @@ pub fn show_shell_context_menu(
         );
         let _ = SetForegroundWindow(owner);
 
+        // Outside Explorer, Nilesoft Shell takes "this folder" for its own items
+        // from the working directory, so point it there while the menu is open.
+        let folder = paths.first().and_then(|path| {
+            if background {
+                Some(path.as_path())
+            } else {
+                path.parent()
+            }
+        });
+        let previous_directory = std::env::current_dir().ok();
+        if let Some(folder) = folder {
+            let _ = std::env::set_current_dir(folder);
+        }
+
         let command_id = TrackPopupMenuEx(
             menu_guard.0,
             (TPM_RETURNCMD | TPM_RIGHTBUTTON).0,
@@ -307,9 +340,15 @@ pub fn show_shell_context_menu(
                 ..Default::default()
             };
 
-            context_menu.InvokeCommand(
+            if let Err(error) = context_menu.InvokeCommand(
                 &invoke as *const CMINVOKECOMMANDINFOEX as *const CMINVOKECOMMANDINFO,
-            )?;
+            ) {
+                log::warn!("Windows menu command failed: {error}");
+            }
+        }
+
+        if let Some(previous) = previous_directory {
+            let _ = std::env::set_current_dir(previous);
         }
 
         // pidls and menu_guard are dropped here, cleaning up PIDL and HMENU

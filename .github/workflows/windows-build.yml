@@ -16,6 +16,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rust
         run: rustup toolchain install 1.99 --profile minimal
+      - name: Reuse earlier build work
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-1.99-${{ hashFiles('Cargo.lock') }}
       - name: Build
         run: cargo +1.99 build --release --locked -p mtt-file-manager
       - name: Collect files

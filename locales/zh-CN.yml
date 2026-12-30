@@ -1069,6 +1069,7 @@ settings:
   theme_github_dark: "午夜"
   theme_soft_graphite: "柔和石墨"
   theme_warm_ivory: "暖象牙"
+  theme_cozy_neon: "Cozy Neon"
   theme_system: "跟随系统"
   theme_apply_immediately: "主题更改立即生效。"
   window_effects: "背景效果"

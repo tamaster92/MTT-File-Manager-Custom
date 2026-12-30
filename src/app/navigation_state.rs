@@ -15,6 +15,7 @@ pub enum ThemeMode {
     GitHubDark,
     SoftGraphite,
     WarmIvory,
+    CozyNeon,
     System,
 }
 
@@ -26,6 +27,7 @@ impl ThemeMode {
             "github_dark" => Self::GitHubDark,
             "soft_graphite" => Self::SoftGraphite,
             "warm_ivory" => Self::WarmIvory,
+            "cozy_neon" => Self::CozyNeon,
             "system" => Self::System,
             _ => Self::Light,
         }
@@ -39,6 +41,7 @@ impl ThemeMode {
             Self::GitHubDark => "github_dark",
             Self::SoftGraphite => "soft_graphite",
             Self::WarmIvory => "warm_ivory",
+            Self::CozyNeon => "cozy_neon",
             Self::System => "system",
         }
     }
@@ -48,7 +51,9 @@ impl ThemeMode {
     pub fn resolve_dark(self) -> bool {
         match self {
             ThemeMode::Light | ThemeMode::SoftGraphite | ThemeMode::WarmIvory => false,
-            ThemeMode::Dark | ThemeMode::DarkDeep | ThemeMode::GitHubDark => true,
+            ThemeMode::Dark | ThemeMode::DarkDeep | ThemeMode::GitHubDark | ThemeMode::CozyNeon => {
+                true
+            }
             ThemeMode::System => crate::infrastructure::windows::windows_app_is_dark(),
         }
     }

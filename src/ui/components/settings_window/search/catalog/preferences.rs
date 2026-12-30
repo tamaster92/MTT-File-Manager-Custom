@@ -103,6 +103,7 @@ pub(super) const APPEARANCE: &[Group] = &[
                     "settings.theme_github_dark",
                     "settings.theme_soft_graphite",
                     "settings.theme_warm_ivory",
+                    "settings.theme_cozy_neon",
                     "settings.theme_system",
                 ],
             ),

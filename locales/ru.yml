@@ -1069,6 +1069,7 @@ settings:
   theme_github_dark: "Полночь"
   theme_soft_graphite: "Мягкий графит"
   theme_warm_ivory: "Тёплая слоновая кость"
+  theme_cozy_neon: "Cozy Neon"
   theme_system: "Системная"
   theme_apply_immediately: "Изменения темы применяются немедленно."
   window_effects: "Эффекты фона"

@@ -151,22 +151,29 @@ fn apply_cloud_files_pin(
     });
 }
 
-/// Replaces MTT's own menu with the Windows one for files and folders, so shell
+/// Replaces MTT's own menu with the Windows one for files, folders and empty space, so shell
 /// customisers such as Nilesoft Shell apply. Ctrl+right-click keeps MTT's menu.
 /// Returns false when MTT's menu should be drawn instead.
 fn show_windows_menu(app: &mut ImageViewerApp, ctx: &egui::Context) -> bool {
     let modifiers = ctx.input(|input| input.modifiers);
     let menu = &app.context_menu;
-    // Empty space, the Recycle Bin and selections spanning several folders
-    // (search results) stay with MTT's menu.
-    let first_parent = menu.target_paths.first().and_then(|path| path.parent());
+    // The Recycle Bin and selections spanning several folders (search results)
+    // stay with MTT's menu, as does anything without a real path.
+    let background = menu.is_empty_area;
+    let Some(first) = menu.target_paths.first() else {
+        return false;
+    };
+    let supported = if background {
+        first.is_absolute()
+    } else {
+        first.parent().is_some()
+            && menu
+                .target_paths
+                .iter()
+                .all(|path| path.parent() == first.parent())
+    };
     if modifiers.ctrl
-        || menu.is_empty_area
-        || first_parent.is_none()
-        || menu
-            .target_paths
-            .iter()
-            .any(|path| path.parent() != first_parent)
+        || !supported
         || (menu.origin.uses_file_view_location() && app.navigation_state.is_recycle_bin_view)
     {
         return false;
@@ -176,7 +183,12 @@ fn show_windows_menu(app: &mut ImageViewerApp, ctx: &egui::Context) -> bool {
     };
     let paths = menu.target_paths.clone();
 
-    match crate::infrastructure::windows::show_shell_context_menu(hwnd, &paths, modifiers.shift) {
+    match crate::infrastructure::windows::show_shell_context_menu(
+        hwnd,
+        &paths,
+        background,
+        modifiers.shift,
+    ) {
         Ok(_) => {
             app.context_menu.close();
             app.invalidate_context_menu_workers();
