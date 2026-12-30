@@ -249,24 +249,42 @@ pub fn show_shell_context_menu(
             )
             .ok()?;
 
+        // The menu is owned by a hidden "STATIC" window rather than MTT's own:
+        // Nilesoft Shell only restyles menus from window classes it recognises.
+        let owner = CreateWindowExW(
+            WS_EX_TOOLWINDOW,
+            w!("STATIC"),
+            PCWSTR::null(),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            None,
+            None,
+        )?;
         let _ = SetWindowSubclass(
-            hwnd,
+            owner,
             Some(menu_message_proc),
             MENU_SUBCLASS_ID,
             &context_menu as *const IContextMenu as usize,
         );
-        let _ = SetForegroundWindow(hwnd);
+        let _ = SetForegroundWindow(owner);
 
         let command_id = TrackPopupMenuEx(
             menu_guard.0,
             (TPM_RETURNCMD | TPM_RIGHTBUTTON).0,
             screen_x,
             screen_y,
-            hwnd,
+            owner,
             None,
         )
         .0 as u32;
-        let _ = RemoveWindowSubclass(hwnd, Some(menu_message_proc), MENU_SUBCLASS_ID);
+        let _ = RemoveWindowSubclass(owner, Some(menu_message_proc), MENU_SUBCLASS_ID);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = DestroyWindow(owner);
 
         let mut cursor = POINT::default();
         let _ = GetCursorPos(&mut cursor);
