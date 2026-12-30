@@ -151,8 +151,52 @@ fn apply_cloud_files_pin(
     });
 }
 
+/// Replaces MTT's own menu with the Windows one for files and folders, so shell
+/// customisers such as Nilesoft Shell apply. Ctrl+right-click keeps MTT's menu.
+/// Returns false when MTT's menu should be drawn instead.
+fn show_windows_menu(app: &mut ImageViewerApp, ctx: &egui::Context) -> bool {
+    let modifiers = ctx.input(|input| input.modifiers);
+    let menu = &app.context_menu;
+    // Empty space, the Recycle Bin and selections spanning several folders
+    // (search results) stay with MTT's menu.
+    let first_parent = menu.target_paths.first().and_then(|path| path.parent());
+    if modifiers.ctrl
+        || menu.is_empty_area
+        || first_parent.is_none()
+        || menu
+            .target_paths
+            .iter()
+            .any(|path| path.parent() != first_parent)
+        || (menu.origin.uses_file_view_location() && app.navigation_state.is_recycle_bin_view)
+    {
+        return false;
+    }
+    let Some(hwnd) = app.native_hwnd else {
+        return false;
+    };
+    let paths = menu.target_paths.clone();
+
+    match crate::infrastructure::windows::show_shell_context_menu(hwnd, &paths, modifiers.shift) {
+        Ok(_) => {
+            app.context_menu.close();
+            app.invalidate_context_menu_workers();
+            ctx.request_repaint();
+            true
+        }
+        Err(error) => {
+            // Virtual locations have no Shell path: fall back to MTT's menu.
+            log::warn!("Windows context menu unavailable: {error}");
+            false
+        }
+    }
+}
+
 pub fn handle_context_menu(app: &mut ImageViewerApp, ctx: &egui::Context) {
     // 1. Render the menu (ui construction)
+    if app.context_menu.is_open && show_windows_menu(app, ctx) {
+        return;
+    }
+
     let mut context_menu = std::mem::take(&mut app.context_menu);
 
     super::delete_feedback::update_menu_labels(

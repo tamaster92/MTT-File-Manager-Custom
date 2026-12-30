@@ -1,5 +1,5 @@
 use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
@@ -128,24 +128,50 @@ pub struct ContextMenuResult {
     pub right_button_down: bool,
 }
 
-/// Shows the native Windows shell context menu for a single filesystem path.
+const MENU_SUBCLASS_ID: usize = 0x4D54_5401;
+
+/// Forwards menu messages to the shell so submenus such as "Send to" and
+/// "Open with", and icons drawn by extensions, are filled in.
+unsafe extern "system" fn menu_message_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    data: usize,
+) -> LRESULT {
+    if matches!(
+        msg,
+        WM_INITMENUPOPUP | WM_DRAWITEM | WM_MEASUREITEM | WM_MENUCHAR
+    ) {
+        // SAFETY: `data` points to the IContextMenu owned by the caller, which
+        // removes this subclass before the interface is released.
+        let menu = unsafe { &*(data as *const IContextMenu) };
+        if let Ok(menu3) = menu.cast::<IContextMenu3>() {
+            let mut result = LRESULT(0);
+            if unsafe { menu3.HandleMenuMsg2(msg, wparam, lparam, Some(&mut result)) }.is_ok() {
+                return result;
+            }
+        } else if let Ok(menu2) = menu.cast::<IContextMenu2>() {
+            if unsafe { menu2.HandleMenuMsg(msg, wparam, lparam) }.is_ok() {
+                return LRESULT(0);
+            }
+        }
+    }
+    unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
+/// Shows the native Windows shell context menu at the mouse cursor for one or
+/// more items that share a parent folder.
 /// Returns Ok with info about how the menu was dismissed.
 pub fn show_shell_context_menu(
     hwnd: HWND,
-    path: &Path,
-    screen_x: i32,
-    screen_y: i32,
+    paths: &[PathBuf],
+    extended: bool,
 ) -> Result<ContextMenuResult> {
     let _com_guard = ComGuard::new()?;
 
-    // Convert path to wide string for SHParseDisplayName.
-    let wide_path: Vec<u16> = path
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-
-    // RAII guard to ensure PIDL is always freed, even on early `?` returns.
+    // RAII guard to ensure PIDLs are always freed, even on early `?` returns.
     struct PidlGuard(*mut ITEMIDLIST);
     impl Drop for PidlGuard {
         fn drop(&mut self) {
@@ -170,25 +196,32 @@ pub fn show_shell_context_menu(
     }
 
     unsafe {
-        let mut pidl: *mut ITEMIDLIST = std::ptr::null_mut();
-        SHParseDisplayName(PCWSTR(wide_path.as_ptr()), None, &mut pidl, 0, None)?;
+        let mut cursor = POINT::default();
+        GetCursorPos(&mut cursor)?;
+        let (screen_x, screen_y) = (cursor.x, cursor.y);
 
-        let pidl_guard = PidlGuard(pidl);
+        let mut pidls = Vec::with_capacity(paths.len());
+        let mut children: Vec<*const ITEMIDLIST> = Vec::with_capacity(paths.len());
+        let mut parent_folder: Option<IShellFolder> = None;
+        for path in paths {
+            let wide_path: Vec<u16> = path
+                .as_os_str()
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect();
+            let mut pidl: *mut ITEMIDLIST = std::ptr::null_mut();
+            SHParseDisplayName(PCWSTR(wide_path.as_ptr()), None, &mut pidl, 0, None)?;
+            pidls.push(PidlGuard(pidl));
 
-        if pidl_guard.0.is_null() {
-            return Ok(ContextMenuResult {
-                was_cancelled: true,
-                cursor_x: screen_x,
-                cursor_y: screen_y,
-                right_button_down: false,
-            });
+            let mut child: *mut ITEMIDLIST = std::ptr::null_mut();
+            let folder: IShellFolder = SHBindToParent(pidl, Some(&mut child))?;
+            parent_folder.get_or_insert(folder);
+            children.push(child as *const ITEMIDLIST);
         }
-
-        let mut child: *mut ITEMIDLIST = std::ptr::null_mut();
-        let parent_folder: IShellFolder = SHBindToParent(pidl_guard.0, Some(&mut child))?;
-
-        let items: [*const ITEMIDLIST; 1] = [child as *const ITEMIDLIST];
-        let context_menu: IContextMenu = parent_folder.GetUIObjectOf(hwnd, &items, None)?;
+        let Some(parent_folder) = parent_folder else {
+            return Err(E_INVALIDARG.into());
+        };
+        let context_menu: IContextMenu = parent_folder.GetUIObjectOf(hwnd, &children, None)?;
 
         let hmenu = CreatePopupMenu()?;
         let menu_guard = MenuGuard(hmenu);
@@ -208,9 +241,21 @@ pub fn show_shell_context_menu(
                 0,
                 1,
                 0x7FFF,
-                windows::Win32::UI::Shell::CMF_NORMAL,
+                if extended {
+                    CMF_NORMAL | CMF_EXTENDEDVERBS
+                } else {
+                    CMF_NORMAL
+                },
             )
             .ok()?;
+
+        let _ = SetWindowSubclass(
+            hwnd,
+            Some(menu_message_proc),
+            MENU_SUBCLASS_ID,
+            &context_menu as *const IContextMenu as usize,
+        );
+        let _ = SetForegroundWindow(hwnd);
 
         let command_id = TrackPopupMenuEx(
             menu_guard.0,
@@ -221,6 +266,7 @@ pub fn show_shell_context_menu(
             None,
         )
         .0 as u32;
+        let _ = RemoveWindowSubclass(hwnd, Some(menu_message_proc), MENU_SUBCLASS_ID);
 
         let mut cursor = POINT::default();
         let _ = GetCursorPos(&mut cursor);
@@ -248,7 +294,7 @@ pub fn show_shell_context_menu(
             )?;
         }
 
-        // pidl_guard and menu_guard are dropped here, cleaning up PIDL and HMENU
+        // pidls and menu_guard are dropped here, cleaning up PIDL and HMENU
         // regardless of which path we took.
 
         Ok(ContextMenuResult {
