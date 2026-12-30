@@ -1,0 +1,30 @@
+name: Windows build
+
+on:
+  push:
+    branches: [windows-context-menu]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install 1.99 --profile minimal
+      - name: Build
+        run: cargo +1.99 build --release --locked -p mtt-file-manager
+      - name: Collect files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target/release/mtt-file-manager.exe out/
+          Copy-Item target/release/mpv_ui out/ -Recurse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mtt-windows-menu
+          path: out
